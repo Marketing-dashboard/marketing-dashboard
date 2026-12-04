@@ -1295,8 +1295,13 @@ function renderTracker() {
   }
 
   // Build model → brand + triggered from mtd_summary
+  // Deduplicate by brand+model (lowercased) to avoid double-counting casing variants
   const mtdBrand = {}, mtdTriggered = {};
+  const _mtdSeen = new Set();
   DATA.mtd_summary.forEach(r => {
+    const dedupeKey = (r.brand + '|' + r.model).toLowerCase().trim();
+    if (_mtdSeen.has(dedupeKey)) return;
+    _mtdSeen.add(dedupeKey);
     const mk = r.model.toLowerCase().trim();
     if (!mtdBrand[mk]) mtdBrand[mk] = r.brand;
     mtdTriggered[mk] = (mtdTriggered[mk] || 0) + (r.combined_triggered || 0);
