@@ -532,7 +532,12 @@ table.tracker-tbl tbody tr:hover td { background: var(--tbl-hover); }
     <div class="table-card">
       <div class="table-header">
         <div class="table-title">Model-wise Tracker</div>
-        <div class="record-count" id="tracker-model-info">—</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <select id="tracker-brand-filter" style="padding:5px 10px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-size:12px;color:var(--text);background:var(--surface);outline:none">
+            <option value="">All Brands</option>
+          </select>
+          <div class="record-count" id="tracker-model-info">—</div>
+        </div>
       </div>
       <div class="table-wrap" style="max-height:520px">
         <table>
@@ -1287,6 +1292,25 @@ function onDaysInput(el) {
 }
 
 // ── TRACKER TAB ────────────────────────────────────────────────
+function renderTrackerModels(modelRows) {
+  const sel = document.getElementById('tracker-brand-filter').value;
+  const filtered = sel ? modelRows.filter(r => r.brand === sel) : modelRows;
+  const drrColor = (exp, run) => { if (exp <= 0) return 'drr-ok'; if (run <= 0 || exp > run * 1.5) return 'drr-bad'; if (exp > run * 1.1) return 'drr-warn'; return 'drr-ok'; };
+  const fmtPctBold = p => { const cls = p >= 80 ? 'drr-ok' : p >= 50 ? 'drr-warn' : 'drr-bad'; return `<span class="${cls}">${p.toFixed(1)}%</span>`; };
+  const html = filtered.map(r => `<tr>
+    <td><span class="brand-pill" style="background:${brandBg(r.brand)};color:${brandFg(r.brand)}">${r.brand}</span></td>
+    <td style="white-space:nowrap">${r.model}</td>
+    <td class="num">${fmtNum(r.demand, 0)}</td>
+    <td class="num">${fmtNum(r.triggered, 0)}</td>
+    <td class="num">${fmtNum(r.runRate, 1)}</td>
+    <td class="num">${fmtNum(r.remaining, 0)}</td>
+    <td class="num ${drrColor(r.expDRR, r.runRate)}">${fmtNum(r.expDRR, 1)}</td>
+    <td class="num">${fmtPctBold(r.pct)}</td>
+  </tr>`).join('');
+  document.getElementById('tracker-model-tbody').innerHTML = html || '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">No data</td></tr>';
+  document.getElementById('tracker-model-info').textContent = filtered.length + ' model' + (filtered.length !== 1 ? 's' : '');
+}
+
 function renderTracker() {
   const dem = DATA.demand || {};
   const noData = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">No demand data available</td></tr>';
@@ -1387,19 +1411,14 @@ function renderTracker() {
   document.getElementById('tracker-brand-tbody').innerHTML = brandHtml || noData;
   document.getElementById('tracker-brand-info').textContent = Object.keys(brandMap).length + ' brands';
 
-  // Render model table
-  const modelHtml = modelRows.map(r => `<tr>
-    <td><span class="brand-pill" style="background:${brandBg(r.brand)};color:${brandFg(r.brand)}">${r.brand}</span></td>
-    <td style="white-space:nowrap">${r.model}</td>
-    <td class="num">${fmtNum(r.demand, 0)}</td>
-    <td class="num">${fmtNum(r.triggered, 0)}</td>
-    <td class="num">${fmtNum(r.runRate, 1)}</td>
-    <td class="num">${fmtNum(r.remaining, 0)}</td>
-    <td class="num ${drrColor(r.expDRR, r.runRate)}">${fmtNum(r.expDRR, 1)}</td>
-    <td class="num">${fmtPctBold(r.pct)}</td>
-  </tr>`).join('');
-  document.getElementById('tracker-model-tbody').innerHTML = modelHtml || noData;
-  document.getElementById('tracker-model-info').textContent = modelRows.length + ' models';
+  // Populate brand filter dropdown (once)
+  const bFilter = document.getElementById('tracker-brand-filter');
+  if (bFilter.options.length <= 1) {
+    const brands = [...new Set(modelRows.map(r => r.brand))].sort();
+    brands.forEach(b => { const o = document.createElement('option'); o.value = o.textContent = b; bFilter.appendChild(o); });
+    bFilter.addEventListener('change', () => renderTrackerModels(modelRows));
+  }
+  renderTrackerModels(modelRows);
 }
 
 init();
