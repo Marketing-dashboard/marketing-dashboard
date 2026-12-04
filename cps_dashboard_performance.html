@@ -245,6 +245,8 @@ td.sep-comb { border-left: 2px solid #CBD5E1; }
 .tracker-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
 .tracker-active { font-weight: 600; color: var(--text); }
 table.tracker-tbl { font-size: 12px; }
+/* Tracker tables have single-row thead — override global top:37px */
+#panel-tracker .table-wrap thead tr.sub-row th { top: 0; }
 table.tracker-tbl thead th {
   padding: 9px 10px; background: var(--tbl-head); border-bottom: 1px solid var(--border);
   font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
@@ -1296,7 +1298,7 @@ function renderTracker() {
 
   // Build model → brand + triggered from mtd_summary
   // Deduplicate by brand+model (lowercased) to avoid double-counting casing variants
-  const mtdBrand = {}, mtdTriggered = {};
+  const mtdBrand = {}, mtdTriggered = {}, brandTriggered = {};
   const _mtdSeen = new Set();
   DATA.mtd_summary.forEach(r => {
     const dedupeKey = (r.brand + '|' + r.model).toLowerCase().trim();
@@ -1305,6 +1307,8 @@ function renderTracker() {
     const mk = r.model.toLowerCase().trim();
     if (!mtdBrand[mk]) mtdBrand[mk] = r.brand;
     mtdTriggered[mk] = (mtdTriggered[mk] || 0) + (r.combined_triggered || 0);
+    // Brand totals include ALL models (including /generic) to match MTD Summary tab
+    brandTriggered[r.brand] = (brandTriggered[r.brand] || 0) + (r.combined_triggered || 0);
   });
 
   // Build model → days active from daywise
@@ -1341,13 +1345,16 @@ function renderTracker() {
   });
   modelRows.sort((a, b) => a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model));
 
-  // Brand aggregates
+  // Brand aggregates — demand from demand models, triggers from full MTD summary (matches MTD tab)
   const brandMap = {};
   modelRows.forEach(r => {
     if (!brandMap[r.brand]) brandMap[r.brand] = { demand: 0, triggered: 0, remaining: 0 };
-    brandMap[r.brand].demand    += r.demand;
-    brandMap[r.brand].triggered += r.triggered;
-    brandMap[r.brand].remaining += r.remaining;
+    brandMap[r.brand].demand += r.demand;
+  });
+  Object.keys(brandMap).forEach(brand => {
+    const trig = brandTriggered[brand] || 0;
+    brandMap[brand].triggered = trig;
+    brandMap[brand].remaining = Math.max(0, brandMap[brand].demand - trig);
   });
 
   const fmtPctBold = p => {
