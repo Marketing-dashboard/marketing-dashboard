@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auto Agency Campaign Performance Dashboard</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root {
+  --bg:      #f0e8da;
+  --surface: #faf6ef;
+  --surface2:#ece4d8;
+  --border:  #cdbfad;
+  --text:    #2a1a0e;
+  --muted:   #7a6452;
+  --accent:  #7c4a2b;
+  --good:    #3d7a4f;
+  --bad:     #b54040;
+  --warn:    #a96f28;
+  --purple:  #6a4d8f;
+  --orange:  #b85e30;
+  --teal:    #2e7a76;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px; }
+
+/* ── Header ── */
+.hdr { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+.hdr-left { display: flex; align-items: center; gap: 12px; }
+.hdr-logo { width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent), var(--purple)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.hdr-title { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
+.hdr-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.hdr-right { font-size: 12px; color: var(--muted); text-align: right; }
+.hdr-right strong { color: var(--accent); font-weight: 600; }
+
+/* ── Tab Nav ── */
+.tabs-nav { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; gap: 0; }
+.tab-btn { padding: 12px 20px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s; letter-spacing: 0.2px; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── Content ── */
+.content { padding: 20px 24px; max-width: 1800px; margin: 0 auto; }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* ── Filters ── */
+.filters-bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.fg { display: flex; align-items: center; gap: 8px; }
+.fg label { font-size: 12px; color: var(--muted); white-space: nowrap; font-weight: 500; }
+select { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; outline: none; }
+select:focus { border-color: var(--accent); }
+
+/* Platform pills */
+.plat-toggle { display: flex; gap: 4px; background: var(--surface2); padding: 3px; border-radius: 7px; border: 1px solid var(--border); }
+.plat-pill { padding: 4px 12px; background: none; border: none; color: var(--muted); border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.15s; white-space: nowrap; }
+.plat-pill.active { background: var(--accent); color: #fff; }
+.plat-pill:hover:not(.active) { color: var(--text); background: var(--border); }
+
+/* ── Metric Cards ── */
+.metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 4px rgba(44,27,14,0.07); }
+.metric-card .mc-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+.metric-card .mc-val { font-size: 22px; font-weight: 700; line-height: 1; }
+.metric-card .mc-sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
+.c-blue   { color: var(--accent); }
+.c-green  { color: var(--good); }
+.c-orange { color: var(--orange); }
+.c-purple { color: var(--purple); }
+.c-teal   { color: var(--teal); }
+.c-warn   { color: var(--warn); }
+
+/* ── Table ── */
+.table-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 4px rgba(44,27,14,0.08); }
+.table-card-hdr { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.table-card-hdr span { font-size: 13px; font-weight: 600; }
+.table-card-hdr .tc-meta { font-size: 11px; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { padding: 9px 14px; text-align: right; font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); background: var(--surface2); white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+thead th:first-child { text-align: left; }
+tbody td { padding: 9px 14px; text-align: right; border-top: 1px solid var(--border); white-space: nowrap; color: var(--text); }
+tbody td:first-child { text-align: left; font-weight: 500; }
+tbody tr:hover { background: rgba(44,27,14,0.04); }
+tfoot td { padding: 9px 14px; text-align: right; border-top: 2px solid var(--border); font-weight: 700; background: var(--surface2); white-space: nowrap; }
+tfoot td:first-child { text-align: left; }
+
+/* ── Tracker ── */
+.tracker-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.tracker-hdr h2 { font-size: 15px; font-weight: 600; }
+.tracker-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+.btn-primary { background: var(--accent); color: #fff; border: none; padding: 8px 16px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 600; transition: opacity 0.15s; }
+.btn-primary:hover { opacity: 0.85; }
+.btn-sm { padding: 4px 10px; font-size: 11px; border-radius: 5px; }
+.btn-ghost { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); padding: 7px 14px; border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.15s; }
+.btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+
+/* Expected value badges */
+.exp-good { color: var(--good); font-weight: 700; }
+.exp-bad  { color: var(--bad); font-weight: 700; }
+.exp-na   { color: var(--muted); }
+
+/* Progress bar */
+.prog-bar { height: 4px; background: var(--surface2); border-radius: 2px; margin-top: 3px; overflow: hidden; min-width: 60px; }
+.prog-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
+
+/* ── Modal ── */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(30,12,4,0.60); z-index: 999; align-items: center; justify-content: center; }
+.overlay.open { display: flex; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: 500px; max-width: 96vw; max-height: 90vh; overflow-y: auto; padding: 28px; position: relative; }
+.modal-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.modal-step-ind { font-size: 11px; color: var(--muted); margin-bottom: 20px; }
+.modal-step { display: none; }
+.modal-step.active { display: block; }
+
+.mf { margin-bottom: 16px; }
+.mf label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 7px; font-weight: 500; }
+.mf input, .mf select { width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 7px; font-size: 14px; outline: none; }
+.mf input:focus, .mf select:focus { border-color: var(--accent); }
+
+.radio-row { display: flex; gap: 10px; }
+.radio-card { flex: 1; padding: 12px; background: var(--surface2); border: 2px solid var(--border); border-radius: 8px; cursor: pointer; text-align: center; font-size: 13px; font-weight: 500; transition: all 0.15s; }
+.radio-card:hover { border-color: var(--muted); }
+.radio-card.sel { border-color: var(--accent); color: var(--accent); background: rgba(124,74,43,0.08); }
+.radio-card .rc-icon { font-size: 20px; margin-bottom: 4px; }
+.radio-card .rc-label { font-size: 12px; }
+
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+/* Multi-model table inside modal */
+.modal { width: 620px; }
+.mm-scroll { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; }
+.mm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mm-table th { text-align: left; padding: 6px 10px; color: var(--muted); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; background: var(--surface2); position: sticky; top: 0; }
+.mm-table td { padding: 5px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+.mm-table td:first-child { font-weight: 500; min-width: 90px; padding-left: 10px; }
+.mm-table input[type=number] { width: 100%; min-width: 80px; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 4px 7px; border-radius: 5px; font-size: 12px; outline: none; }
+.mm-table input[type=number]:focus { border-color: var(--accent); }
+.radio-row { flex-wrap: wrap; }
+.radio-card .rc-hint { font-size: 10px; color: var(--muted); margin-top: 3px; line-height: 1.3; }
+
+/* ── Loading / Empty ── */
+.loading { display: flex; align-items: center; justify-content: center; padding: 48px; color: var(--muted); gap: 10px; }
+.spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.empty { padding: 40px; text-align: center; color: var(--muted); font-size: 13px; }
+.err { padding: 20px 24px; background: rgba(181,64,64,0.08); border: 1px solid rgba(181,64,64,0.35); border-radius: 8px; color: var(--bad); font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
+
+/* ── Setup Banner ── */
+.setup-banner { background: var(--surface); border: 1px solid var(--accent); border-radius: 10px; padding: 28px 32px; margin-bottom: 20px; }
+.setup-banner h2 { font-size: 15px; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
+.setup-banner p { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
+.setup-steps { counter-reset: step; list-style: none; margin-bottom: 20px; }
+.setup-steps li { counter-increment: step; padding: 8px 0 8px 36px; position: relative; font-size: 13px; color: var(--text); border-bottom: 1px solid var(--border); }
+.setup-steps li:last-child { border-bottom: none; }
+.setup-steps li::before { content: counter(step); position: absolute; left: 0; top: 8px; width: 22px; height: 22px; background: var(--accent); color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.setup-steps code { background: var(--surface2); padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: monospace; color: var(--teal); }
+.setup-url-row { display: flex; gap: 8px; margin-top: 4px; }
+.setup-url-row input { flex: 1; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 7px; font-size: 13px; outline: none; }
+.setup-url-row input:focus { border-color: var(--accent); }
+.setup-url-row input::placeholder { color: var(--muted); }
+
+/* ── Vertical-scrollable table wrapper ── */
+.tv-scroll { max-height: 520px; overflow-y: auto; }
+.table-wrap.tv-scroll thead th { position: sticky; top: 0; z-index: 2; }
+
+/* ── Multi-platform day-wise table ── */
+.mp-table { font-size: 12px; }
+.mp-table thead tr:first-child th { border-bottom: none; padding: 6px 10px; }
+.mp-table thead tr:last-child  th { padding: 5px 8px; font-size: 10px; }
+.mp-table .pt-sep { border-left: 2px solid var(--accent) !important; }
+.mp-table .pt-sep-dim { border-left: 2px solid var(--border) !important; }
+.mp-table .pt-head { text-align: center !important; font-weight: 700; letter-spacing: 0.5px; }
+.mp-table tbody td, .mp-table tfoot td { padding: 7px 8px; }
+.mp-date-col { position: sticky; left: 0; background: var(--surface); z-index: 1; text-align: left !important; font-weight: 500; min-width: 70px; }
+thead .mp-date-col { background: var(--surface2); z-index: 3; }
+tfoot .mp-date-col { background: var(--surface2); }
+
+/* ── Tracker brand-grouped tables ── */
+.trk-brand-block { margin-bottom: 28px; }
+.trk-brand-hdr { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: 0.8px; text-transform: uppercase; padding: 7px 0 6px; border-bottom: 2px solid var(--accent); margin-bottom: 0; }
+.trk-scroll { overflow-x: auto; }
+.trk-table { font-size: 11.5px; border-collapse: collapse; min-width: 100%; }
+.trk-table th, .trk-table td { padding: 6px 10px; border: 1px solid var(--border); white-space: nowrap; vertical-align: middle; text-align: right; }
+.trk-table thead tr:first-child th { font-size: 10px; font-weight: 700; text-align: center; letter-spacing: 0.6px; padding: 5px 10px; border-bottom: none; }
+.trk-table thead tr:last-child th { font-size: 9.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; background: var(--surface2); }
+/* Sticky entity column */
+.trk-entity { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left !important; font-weight: 500; min-width: 130px; }
+thead .trk-entity { background: var(--surface2); z-index: 3; }
+/* Group header colours */
+.trk-grp-impr  { background: rgba(56,100,200,0.09) !important; color: var(--accent) !important; border-left: 2px solid var(--accent) !important; }
+.trk-grp-spend { background: rgba(169,111,40,0.09) !important; color: var(--warn)   !important; border-left: 2px solid var(--warn)   !important; }
+.trk-grp-leads { background: rgba(46,122,118,0.09) !important; color: var(--teal)   !important; border-left: 2px solid var(--teal)   !important; }
+/* Group separator on sub-header and data cells */
+.trk-sep-impr  { border-left: 2px solid var(--accent) !important; }
+.trk-sep-spend { border-left: 2px solid var(--warn)   !important; }
+.trk-sep-leads { border-left: 2px solid var(--teal)   !important; }
+/* Row variants */
+.trk-row-budget { background: rgba(169,111,40,0.05); }
+.trk-row-btotal { background: rgba(124,74,43,0.05); }
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .content { padding: 12px; }
+  .metric-row { grid-template-columns: repeat(2, 1fr); }
+  .hdr { padding: 12px; }
+  .tabs-nav { padding: 0 12px; }
+}
+
+/* ── Auth Screens ── */
+.auth-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: var(--bg); }
+.auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 44px 40px; max-width: 400px; width: 92vw; text-align: center; box-shadow: 0 4px 24px rgba(44,27,14,0.12); }
+.auth-logo { font-size: 48px; margin-bottom: 18px; }
+.auth-title { font-size: 22px; font-weight: 700; color: var(--text); margin-bottom: 8px; letter-spacing: -0.3px; }
+.auth-sub { font-size: 13px; color: var(--muted); margin-bottom: 28px; line-height: 1.6; }
+.btn-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 12px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+.btn-google:hover { background: var(--border); }
+.auth-hint { font-size: 11px; color: var(--muted); margin-top: 12px; }
+.auth-error { margin-top: 12px; font-size: 12px; color: var(--bad); min-height: 16px; }
+
+/* ── User chip in header ── */
+.user-chip { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.user-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+
+/* ── Access user list ── */
+.access-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.access-row:last-child { border-bottom: none; }
+.access-badge { font-size: 10px; font-weight: 700; color: var(--accent); background: rgba(124,74,43,0.1); padding: 3px 8px; border-radius: 4px; letter-spacing: 0.3px; }
+/* ── Auto Agency additions ── */
+.metric-checks { gap: 14px; flex-wrap: wrap; margin-left: auto; }
+.mchk-title { font-size: 12px; color: var(--muted); font-weight: 500; }
+.fg label.mchk { display: inline-flex; align-items: center; gap: 5px; color: var(--text); cursor: pointer; }
+.mchk input { accent-color: var(--accent); cursor: pointer; }
+.fg select { max-width: 280px; }
+.kpi-table { font-variant-numeric: tabular-nums; }
+.kpi-table .dim { text-align: left; }
+.kpi-table thead th { box-shadow: inset 0 -1px 0 var(--border); }
+.kpi-table tfoot td { position: sticky; bottom: 0; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 768px) { .metric-checks { margin-left: 0; } .hdr { flex-wrap: wrap; gap: 10px; } .tab-btn { padding: 12px 10px; } }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ LOGIN SCREEN ═══════════════ -->
+<div id="loginScreen" class="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">📊</div>
+    <h1 class="auth-title">Auto Agency Campaign Performance</h1>
+    <p class="auth-sub">Sign in with your Girnarsoft account to access the dashboard.</p>
+    <button class="btn-google" id="loginBtn">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M17.64 9.2c0-.637-.057-1.25-.164-1.84H9v3.48h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908C16.658 14.252 17.64 11.946 17.64 9.2z" fill="#4285F4"/><path d="M9 18c2.43 0 4.467-.806 5.956-2.185l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853"/><path d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z" fill="#FBBC05"/><path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 6.294C4.672 4.169 6.656 3.58 9 3.58z" fill="#EA4335"/></svg>
+      Sign in with Google
+    </button>
+    <p class="auth-hint">Use your @girnarsoft.com account</p>
+    <div class="auth-error" id="loginError"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ ACCESS DENIED ═══════════════ -->
+<div id="accessDenied" class="auth-screen" style="display:none;">
+  <div class="auth-card">
+    <div class="auth-logo">🔒</div>
+    <h1 class="auth-title">Access Restricted</h1>
+    <p class="auth-sub">You don't have permission to view this dashboard.<br>Contact an admin to request access.</p>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:24px;">Admins: deepanshi.ahuja@girnarsoft.com · vidhi.nagpal@girnarsoft.com</p>
+    <button class="btn-ghost" id="deniedSignOutBtn" style="width:100%;">← Sign out and try another account</button>
+  </div>
+</div>
+
+<!-- ═══════════════ MAIN APP ═══════════════ -->
+<div id="mainApp" style="display:none;">
+
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-logo">📊</div>
+    <div>
+      <div class="hdr-title">Auto Agency Campaign Performance</div>
+      <div class="hdr-sub">Google Ads (AdWords) · Spend & Leads Tracker</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div id="lastUpdated"></div>
+    <div id="dataRange" style="margin-top:2px;"></div>
+    <div class="user-chip" id="userChip" style="display:none;">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span id="userEmailLabel" style="font-size:12px;color:var(--muted);"></span>
+      <button class="btn-ghost btn-sm" id="manageAccessBtn" style="display:none;" onclick="openAccessModal()">👥 Access</button>
+      <button class="btn-ghost btn-sm" id="headerSignOutBtn">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<nav class="tabs-nav">
+  <button class="tab-btn active" data-tab="dashboard">📈 Dashboard</button>
+  <button class="tab-btn" data-tab="summary">📊 Summary</button>
+  <button class="tab-btn" data-tab="tracker">🎯 Tracker</button>
+</nav>
+
+<div class="content">
+  <div id="loadError"></div>
+
+  <!-- Shared by the Dashboard and Summary tabs -->
+  <div class="filters-bar" id="filtersBar">
+    <div class="fg"><label for="monthFilter">Month</label><select id="monthFilter"></select></div>
+    <div class="fg"><label for="agentFilter">Agent</label><select id="agentFilter"></select></div>
+    <div class="fg"><label for="campaignFilter">Campaign</label><select id="campaignFilter"></select></div>
+    <div class="fg metric-checks" id="metricChecks"><span class="mchk-title">Add columns</span></div>
+  </div>
+
+  <div class="tab-pane active" id="tab-dashboard">
+    <div class="metric-row" id="summaryCards"><div class="loading"><div class="spinner"></div> Fetching data…</div></div>
+    <div class="table-card">
+      <div class="table-card-hdr">
+        <span>Day-wise Performance</span>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span class="tc-meta" id="dashTableMeta"></span>
+          <button class="btn-ghost btn-sm" id="exportDashBtn">⬇ Export CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap tv-scroll" id="dashTable"><div class="loading"><div class="spinner"></div> Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="tab-summary">
+    <div class="tracker-hdr"><div><h2>Campaign Summary</h2><div class="tracker-meta" id="summaryMeta"></div></div></div>
+    <div class="table-card" style="margin-bottom:18px;">
+      <div class="table-card-hdr"><span>Agent-wise KPIs</span><button class="btn-ghost btn-sm" id="exportAgentBtn">⬇ Export CSV</button></div>
+      <div class="table-wrap tv-scroll" id="summaryAgentTable"></div>
+    </div>
+    <div class="table-card">
+      <div class="table-card-hdr"><span>Agent + Campaign KPIs</span><button class="btn-ghost btn-sm" id="exportCampaignBtn">⬇ Export CSV</button></div>
+      <div class="table-wrap tv-scroll" id="summaryCampaignTable"></div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="tab-tracker">
+    <div class="tracker-hdr">
+      <div><h2>Campaign Tracker</h2><div class="tracker-meta" id="trackerMeta"></div></div>
+      <button class="btn-primary" id="setTargetsBtn" style="display:none;">+ Set / Edit Target</button>
+    </div>
+    <div id="trackerError"></div>
+    <div class="table-card"><div class="table-wrap" id="trackerTable"></div></div>
+  </div>
+</div>
+</div><!-- /mainApp -->
+
+<!-- ═══════════════ ACCESS MODAL ═══════════════ -->
+<div class="overlay" id="accessModal">
+  <div class="modal">
+    <div class="modal-title">👥 Manage Dashboard Access</div>
+    <div class="modal-step-ind">This access list is shared with the IMS dashboard: granting or revoking here changes both.</div>
+    <div class="mf">
+      <label for="grantEmailInput">Grant Access to a User</label>
+      <div style="display:flex;gap:8px;">
+        <input type="email" id="grantEmailInput" placeholder="user@girnarsoft.com" style="flex:1;">
+        <button class="btn-primary" id="grantAccessBtn" onclick="handleGrant()">Grant</button>
+      </div>
+      <div id="grantMsg" style="font-size:12px;margin-top:7px;display:none;"></div>
+    </div>
+    <div class="mf"><label>Users with Access</label><div id="accessUsersList" class="mm-scroll" style="max-height:300px;"></div></div>
+    <div class="modal-actions"><button class="btn-ghost" onclick="closeAccessModal()">Close</button></div>
+  </div>
+</div>
+
+<!-- ═══════════════ TARGET MODAL ═══════════════ -->
+<div class="overlay" id="targetModal">
+  <div class="modal">
+    <div class="modal-title">Set Agent Target</div>
+    <div class="modal-step-ind">Leave a field blank for no target. Without dates, the target covers the latest month in the data.</div>
+    <div class="mf"><label for="tAgent">Agent</label><select id="tAgent"></select></div>
+    <div class="two-col">
+      <div class="mf"><label for="tLeads">Target Total Leads</label><input type="number" id="tLeads" min="0" placeholder="e.g. 200"></div>
+      <div class="mf"><label for="tBudget">Budget (₹)</label><input type="number" id="tBudget" min="0" placeholder="e.g. 50000"></div>
+      <div class="mf"><label for="tStart">Start Date (optional)</label><input type="date" id="tStart"></div>
+      <div class="mf"><label for="tEnd">End Date (optional)</label><input type="date" id="tEnd"></div>
+    </div>
+    <div id="tMsg" style="font-size:12px;color:var(--bad);"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="tCancel">Cancel</button>
+      <button class="btn-primary" id="tSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   FIREBASE — fill in from Firebase Console →
+   Project Settings → Your apps → Web app config
+══════════════════════════════════════════════ */
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyDYJ5po69MQuMutT4PsY8EOa9a6l3d3m1Y",
+  authDomain:        "imsdashboard-53214.firebaseapp.com",
+  projectId:         "imsdashboard-53214",
+  storageBucket:     "imsdashboard-53214.firebasestorage.app",
+  messagingSenderId: "520005724457",
+  appId:             "1:520005724457:web:6ae78d86af6a49aca5ef38",
+  measurementId:     "G-LLQHN190NS"
+};
+
+const ADMINS = [
+  'deepanshi.ahuja@girnarsoft.com',
+  'vidhi.nagpal@girnarsoft.com',
+];
+
+let fbAuth, fbDb;
+let currentUser    = null;
+let currentIsAdmin = false;
+
+(function initFirebase() {
+  try {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    fbAuth = firebase.auth();
+    fbDb   = firebase.firestore();
+  } catch (e) {
+    console.error('Firebase init failed. Fill in FIREBASE_CONFIG:', e.message);
+  }
+})();
+
+function isAdmin(email) {
+  return ADMINS.includes((email || '').toLowerCase().trim());
+}
+
+function showScreen(which) {
+  document.getElementById('loginScreen').style.display  = which === 'login'  ? 'flex' : 'none';
+  document.getElementById('accessDenied').style.display = which === 'denied' ? 'flex' : 'none';
+  document.getElementById('mainApp').style.display      = which === 'app'    ? ''     : 'none';
+}
+
+function updateUserHeader(user) {
+  const chip    = document.getElementById('userChip');
+  const avatar  = document.getElementById('userAvatar');
+  const emailEl = document.getElementById('userEmailLabel');
+  avatar.textContent  = (user.displayName || user.email || '?')[0].toUpperCase();
+  emailEl.textContent = user.displayName || user.email;
+  chip.style.display  = 'flex';
+  document.getElementById('manageAccessBtn').style.display = currentIsAdmin ? '' : 'none';
+}
+
+async function checkUserAccess(user) {
+  if (isAdmin(user.email)) return true;
+  if (!fbDb) return false;
+  try {
+    const snap = await fbDb.collection('ims_access').doc(user.email).get();
+    return snap.exists;
+  } catch (e) {
+    console.error('Access check failed:', e);
+    return false;
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   GOOGLE SIGN-IN / SIGN-OUT
+══════════════════════════════════════════════ */
+function signInWithGoogle() {
+  if (!fbAuth) {
+    document.getElementById('loginError').textContent =
+      'Firebase is not configured yet. Contact an admin.';
+    return;
+  }
+  document.getElementById('loginError').textContent = '';
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ hd: 'girnarsoft.com' });
+  fbAuth.signInWithPopup(provider).catch(err => {
+    document.getElementById('loginError').textContent = err.message;
+  });
+}
+
+function signOutUser() {
+  if (fbAuth) fbAuth.signOut();
+}
+
+/* ═══════════════════════════════════════════════
+   ACCESS MANAGEMENT (admin only)
+══════════════════════════════════════════════ */
+async function openAccessModal() {
+  document.getElementById('accessModal').classList.add('open');
+  document.getElementById('grantMsg').style.display = 'none';
+  document.getElementById('grantEmailInput').value  = '';
+  await renderAccessList();
+}
+
+function closeAccessModal() {
+  document.getElementById('accessModal').classList.remove('open');
+}
+
+async function renderAccessList() {
+  const listEl = document.getElementById('accessUsersList');
+  listEl.innerHTML = '<div class="loading"><div class="spinner"></div> Loading…</div>';
+  try {
+    const snap  = await fbDb.collection('ims_access').get();
+    const users = snap.docs.map(d => d.data());
+    let html = '';
+    /* Permanent admin rows */
+    ADMINS.forEach(email => {
+      html += `<div class="access-row">
+        <div>
+          <div style="font-size:13px;font-weight:500;">${email}</div>
+          <div style="font-size:11px;color:var(--muted);">Permanent admin</div>
+        </div>
+        <span class="access-badge">ADMIN</span>
+      </div>`;
+    });
+    /* Granted user rows */
+    if (users.length) {
+      users.forEach(u => {
+        const by = u.grantedBy ? `Granted by ${u.grantedBy}` : 'Manually granted';
+        html += `<div class="access-row">
+          <div>
+            <div style="font-size:13px;font-weight:500;">${u.email}</div>
+            <div style="font-size:11px;color:var(--muted);">${by}</div>
+          </div>
+          <button class="btn-ghost btn-sm" onclick="handleRevoke('${u.email}')">Revoke</button>
+        </div>`;
+      });
+    } else {
+      html += `<div class="access-row" style="color:var(--muted);font-size:13px;">No additional users have been granted access.</div>`;
+    }
+    listEl.innerHTML = html;
+  } catch (e) {
+    listEl.innerHTML = `<div class="empty">Error loading users: ${e.message}</div>`;
+  }
+}
+
+async function handleGrant() {
+  const email = (document.getElementById('grantEmailInput').value || '').trim().toLowerCase();
+  const msgEl = document.getElementById('grantMsg');
+  msgEl.style.display = 'none';
+
+  if (!email || !email.includes('@')) {
+    msgEl.textContent = 'Please enter a valid email address.';
+    msgEl.style.color = 'var(--bad)'; msgEl.style.display = '';
+    return;
+  }
+  if (isAdmin(email)) {
+    msgEl.textContent = 'This user is already a permanent admin.';
+    msgEl.style.color = 'var(--warn)'; msgEl.style.display = '';
+    return;
+  }
+
+  const btn = document.getElementById('grantAccessBtn');
+  btn.textContent = 'Granting…'; btn.disabled = true;
+  try {
+    await fbDb.collection('ims_access').doc(email).set({
+      email,
+      grantedBy: currentUser.email,
+      grantedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    document.getElementById('grantEmailInput').value = '';
+    msgEl.textContent = `✓ Access granted to ${email}`;
+    msgEl.style.color = 'var(--good)'; msgEl.style.display = '';
+    await renderAccessList();
+  } catch (e) {
+    msgEl.textContent = 'Error: ' + e.message;
+    msgEl.style.color = 'var(--bad)'; msgEl.style.display = '';
+  } finally {
+    btn.textContent = 'Grant'; btn.disabled = false;
+  }
+}
+
+async function handleRevoke(email) {
+  if (!confirm(`Revoke access for ${email}? They will be signed out on their next visit.`)) return;
+  try {
+    await fbDb.collection('ims_access').doc(email).delete();
+    await renderAccessList();
+  } catch (e) {
+    alert('Error revoking access: ' + e.message);
+  }
+}
+
+/* ═══════════════ DATA ═══════════════
+   Read live from the "Raw" tab on every page load. The sheet must stay
+   "Anyone with the link – Viewer". */
+const SHEET_ID  = '1PMUMr_MVcSU2dy1Yxm6NC6gbybsIb_lt_KLK0ypxo-M';
+const SHEET_TAB = 'Raw';
+
+let RAW = [];
+let LATEST = '';                       // latest YYYY-MM-DD in the data
+const state = { month: 'all', agent: 'all', campaign: 'all' };
+
+const $   = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+function fetchSheet() {
+  return new Promise((resolve, reject) => {
+    const cb = '__aa_cb_' + Math.random().toString(36).slice(2);
+    const script = document.createElement('script');
+    const done = (fn, v) => { clearTimeout(timer); delete window[cb]; script.remove(); fn(v); };
+    const timer = setTimeout(() => done(reject, new Error('The Google Sheet did not respond within 45 s. Reload to try again.')), 45000);
+    window[cb] = res => {
+      if (res.status === 'error') {
+        const e = (res.errors || [])[0] || {};
+        return done(reject, new Error(e.detailed_message || e.message || 'Google Sheets returned an error.'));
+      }
+      const cols = res.table.cols.map(c => (c.label || '').trim());
+      done(resolve, res.table.rows.map(r => Object.fromEntries(cols.map((c, i) => [c, r.c[i] ? r.c[i].v : null]))));
+    };
+    script.onerror = () => done(reject, new Error('Google Sheet not reachable. Check that it is shared as "Anyone with the link – Viewer".'));
+    script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cb}&headers=1&sheet=${encodeURIComponent(SHEET_TAB)}&_=${Date.now()}`;
+    document.head.appendChild(script);
+  });
+}
+
+function toDateStr(v) {
+  const p = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const g = String(v ?? '').match(/^Date\((\d+),(\d+),(\d+)/);
+  if (g) return p(g[1], +g[2] + 1, g[3]);
+  const i = String(v ?? '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return i ? p(i[1], i[2], i[3]) : '';
+}
+function num(v) {
+  const n = parseFloat(String(v ?? '').replace(/[,₹]/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+
+function processRows(rows) {
+  const need = ['Day', 'Campaign', 'Impr.', 'Cost', 'Clicks', 'Conversions', 'Phone calls'];
+  const missing = need.filter(c => !(c in (rows[0] || {})));
+  if (missing.length) throw new Error('Column(s) missing from the Raw tab: ' + missing.join(', '));
+
+  // Agent is filled in the sheet by hand; fall back to another row of the same
+  // campaign, then to the campaign name, so new rows are never dropped.
+  const agentOf = {};
+  rows.forEach(r => { const a = String(r['Agent'] ?? '').trim(); if (a) agentOf[r['Campaign']] = a; });
+
+  RAW = rows.map(r => {
+    const campaign = String(r['Campaign'] ?? '').trim();
+    const conv = num(r['Conversions']), calls = num(r['Phone calls']);
+    const tl = r['Total Leads'];
+    return {
+      day: toDateStr(r['Day']), campaign,
+      agent: agentOf[r['Campaign']] || campaign,
+      spend: num(r['Cost']), impr: num(r['Impr.']), clicks: num(r['Clicks']),
+      conv, calls,
+      leads: tl === null || tl === undefined || tl === '' ? conv + calls : num(tl),
+    };
+  }).filter(r => r.day);
+  if (!RAW.length) throw new Error('The Raw tab has no dated rows.');
+  LATEST = RAW.reduce((m, r) => r.day > m ? r.day : m, '');
+}
+
+/* ═══════════════ METRICS ═══════════════
+   Ratios are always computed from summed totals, never averaged. */
+const zero = () => ({ spend: 0, impr: 0, clicks: 0, conv: 0, calls: 0, leads: 0 });
+const add  = (t, r) => { for (const k in t) t[k] += r[k]; return t; };
+const sum  = rows => rows.reduce(add, zero());
+const div  = (a, b) => b > 0 ? a / b : null;
+
+const nf0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+const nfc = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const F = {
+  cur0: v => v == null ? '—' : '₹' + nf0.format(v),
+  cur:  v => v == null ? '—' : '₹' + nfc.format(v),
+  cnt:  v => v == null ? '—' : nf2.format(v),
+  pct:  v => v == null ? '—' : v.toFixed(2) + '%',
+};
+
+const METRICS = [
+  { key: 'spend',  label: 'Spend',       get: d => d.spend,                fmt: F.cur0, color: 'c-orange' },
+  { key: 'conv',   label: 'Conversions', get: d => d.conv,                 fmt: F.cnt,  color: 'c-blue' },
+  { key: 'cpl',    label: 'CPL',         get: d => div(d.spend, d.conv),   fmt: F.cur,  color: 'c-purple', sub: 'Spend ÷ Conversions' },
+  { key: 'calls',  label: 'Phone Calls', get: d => d.calls,                fmt: F.cnt,  color: 'c-green' },
+  { key: 'leads',  label: 'Total Leads', get: d => d.leads,                fmt: F.cnt,  color: 'c-teal', sub: 'Conversions + Phone Calls' },
+  { key: 'tcpl',   label: 'TCPL',        get: d => div(d.spend, d.leads),  fmt: F.cur,  color: 'c-warn', sub: 'Spend ÷ Total Leads' },
+  { key: 'ctr',    label: 'CTR',         get: d => { const x = div(d.clicks, d.impr); return x == null ? null : x * 100; }, fmt: F.pct, optional: true, sub: '(Clicks ÷ Impressions) × 100' },
+  { key: 'clicks', label: 'Clicks',      get: d => d.clicks,               fmt: F.cnt,  optional: true },
+  { key: 'impr',   label: 'Impressions', get: d => d.impr,                 fmt: F.cnt,  optional: true },
+  { key: 'cpc',    label: 'Avg CPC',     get: d => div(d.spend, d.clicks), fmt: F.cur,  optional: true, sub: 'Spend ÷ Clicks' },
+];
+const LS_COLS = 'auto_agency_cols_v1';
+let shown = new Set();
+try { shown = new Set(JSON.parse(localStorage.getItem(LS_COLS) || '[]')); } catch {}
+const activeMetrics = () => METRICS.filter(m => !m.optional || shown.has(m.key));
+
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dayLabel   = (s, yr) => { const [y, m, d] = s.split('-'); return `${d} ${MON[m - 1]}${yr ? ' ' + y : ''}`; };
+const monthLabel = s => { const [y, m] = s.split('-'); return `${MON[m - 1]} ${y}`; };
+const uniq = a => [...new Set(a)];
+const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+
+/* ═══════════════ FILTERS ═══════════════ */
+const filtered = () => RAW.filter(r =>
+  (state.month    === 'all' || r.day.startsWith(state.month)) &&
+  (state.agent    === 'all' || r.agent    === state.agent) &&
+  (state.campaign === 'all' || r.campaign === state.campaign));
+
+function fillSelect(id, all, values, current, label = v => v) {
+  $(id).innerHTML = `<option value="all">${all}</option>` +
+    values.map(v => `<option value="${esc(v)}">${esc(label(v))}</option>`).join('');
+  $(id).value = current;
+}
+function fillCampaigns() {
+  const list = uniq(RAW.filter(r => state.agent === 'all' || r.agent === state.agent).map(r => r.campaign)).sort(byName);
+  if (!list.includes(state.campaign)) state.campaign = 'all';
+  fillSelect('campaignFilter', 'All Campaigns', list, state.campaign);
+}
+function initFilters() {
+  state.month = LATEST.slice(0, 7);
+  fillSelect('monthFilter', 'All Months', uniq(RAW.map(r => r.day.slice(0, 7))).sort().reverse(), state.month, monthLabel);
+  fillSelect('agentFilter', 'All Agents', uniq(RAW.map(r => r.agent)).sort(byName), state.agent);
+  fillCampaigns();
+}
+
+$('monthFilter').addEventListener('change', e => { state.month = e.target.value; render(); });
+$('agentFilter').addEventListener('change', e => { state.agent = e.target.value; state.campaign = 'all'; fillCampaigns(); render(); });
+$('campaignFilter').addEventListener('change', e => { state.campaign = e.target.value; render(); });
+
+METRICS.filter(m => m.optional).forEach(m => {
+  const l = document.createElement('label');
+  l.className = 'mchk';
+  l.innerHTML = `<input type="checkbox" value="${m.key}"> ${m.label}`;
+  const box = l.firstChild;
+  box.checked = shown.has(m.key);
+  box.addEventListener('change', () => {
+    box.checked ? shown.add(m.key) : shown.delete(m.key);
+    try { localStorage.setItem(LS_COLS, JSON.stringify([...shown])); } catch {}
+    render();
+  });
+  $('metricChecks').appendChild(l);
+});
+
+/* ═══════════════ TABLES ═══════════════ */
+function group(rows, keyFn) {
+  const map = new Map();
+  rows.forEach(r => { const k = keyFn(r); if (!map.has(k)) map.set(k, { first: r, agg: zero() }); add(map.get(k).agg, r); });
+  return [...map.values()];
+}
+const views = {
+  day:      () => ({ dims: ['Date'], rows: group(filtered(), r => r.day).sort((a, b) => a.first.day < b.first.day ? -1 : 1)
+                       .map(g => ({ dims: [dayLabel(g.first.day, state.month === 'all')], agg: g.agg })) }),
+  agent:    () => ({ dims: ['Agent'], rows: group(filtered(), r => r.agent).sort((a, b) => byName(a.first.agent, b.first.agent))
+                       .map(g => ({ dims: [g.first.agent], agg: g.agg })) }),
+  campaign: () => ({ dims: ['Agent', 'Campaign'], rows: group(filtered(), r => r.agent + '\u0000' + r.campaign)
+                       .sort((a, b) => byName(a.first.agent, b.first.agent) || byName(a.first.campaign, b.first.campaign))
+                       .map(g => ({ dims: [g.first.agent, g.first.campaign], agg: g.agg })) }),
+};
+
+function drawTable(id, view) {
+  if (!view.rows.length) { $(id).innerHTML = '<div class="empty">No data for the selected filters.</div>'; return; }
+  const ms = activeMetrics();
+  const total = view.rows.reduce((t, r) => add(t, r.agg), zero());
+  const cells = d => ms.map(m => `<td${m.optional ? ' class="opt"' : ''}>${m.fmt(m.get(d))}</td>`).join('');
+  $(id).innerHTML = `<table class="kpi-table">
+    <thead><tr>${view.dims.map(d => `<th class="dim">${d}</th>`).join('')}${ms.map(m => `<th${m.sub ? ` title="${m.sub}"` : ''}>${m.label}</th>`).join('')}</tr></thead>
+    <tbody>${view.rows.map(r => `<tr>${r.dims.map(d => `<td class="dim">${esc(d)}</td>`).join('')}${cells(r.agg)}</tr>`).join('')}</tbody>
+    <tfoot><tr><td class="dim" colspan="${view.dims.length}">Total / Avg</td>${cells(total)}</tr></tfoot></table>`;
+}
+
+function render() {
+  if (!RAW.length) return;
+  const rows = filtered(), t = sum(rows), days = uniq(rows.map(r => r.day)).length;
+  $('summaryCards').innerHTML = activeMetrics().map(m => {
+    const sub = m.key === 'spend' ? `${days} day${days === 1 ? '' : 's'}` : m.sub;
+    return `<div class="metric-card"><div class="mc-label">${m.label}</div><div class="mc-val ${m.color || ''}">${m.fmt(m.get(t))}</div>${sub ? `<div class="mc-sub">${sub}</div>` : ''}</div>`;
+  }).join('');
+  $('dashTableMeta').textContent = [state.agent === 'all' ? 'All Agents' : state.agent, state.campaign === 'all' ? null : state.campaign, 'Google Ads'].filter(Boolean).join(' · ');
+  $('summaryMeta').textContent = `${state.month === 'all' ? 'All months' : monthLabel(state.month)} · ${days} days · ${rows.length} rows`;
+  drawTable('dashTable', views.day());
+  drawTable('summaryAgentTable', views.agent());
+  drawTable('summaryCampaignTable', views.campaign());
+}
+
+/* ═══════════════ CSV EXPORT ═══════════════ */
+function exportCsv(name) {
+  const v = views[name](), ms = activeMetrics();
+  const q = c => { const s = String(c ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const line = (dims, d) => [...dims, ...ms.map(m => { const x = m.get(d); return x == null ? '' : +x.toFixed(2); })];
+  const total = v.rows.reduce((t, r) => add(t, r.agg), zero());
+  const out = [[...v.dims, ...ms.map(m => m.label)], ...v.rows.map(r => line(r.dims, r.agg)),
+               line(['Total / Avg', ...v.dims.slice(1).map(() => '')], total)];
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + out.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `auto_agency_${name}_${state.month === 'all' ? 'all-months' : state.month}.csv`; a.click();
+  URL.revokeObjectURL(url);
+}
+$('exportDashBtn').addEventListener('click', () => exportCsv('day'));
+$('exportAgentBtn').addEventListener('click', () => exportCsv('agent'));
+$('exportCampaignBtn').addEventListener('click', () => exportCsv('campaign'));
+
+/* ═══════════════ TRACKER ═══════════════
+   Targets live in their own Firestore document, separate from the IMS targets. */
+const targetsRef = () => fbDb.collection('ims_targets').doc('auto_agency');
+let TARGETS = {}, targetsLoaded = false;
+
+async function loadTargets() {
+  const doc = await targetsRef().get();
+  TARGETS = (doc.exists && doc.data().targets) || {};
+  targetsLoaded = true;
+}
+
+async function openTracker() {
+  if (!RAW.length) return;
+  renderTracker();
+  try { await loadTargets(); $('trackerError').innerHTML = ''; }
+  catch (e) { $('trackerError').innerHTML = `<div class="err">⚠️ Saved targets could not be loaded: ${esc(e.message)}</div>`; }
+  renderTracker();
+}
+
+function renderTracker() {
+  const month = LATEST.slice(0, 7), [y, m, d] = LATEST.split('-').map(Number);
+  const monthEnd = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+  const daysTo = end => Math.max(0, Math.round((Date.UTC(...end.split('-').map((v, i) => i === 1 ? v - 1 : +v)) - Date.UTC(y, m - 1, d)) / 864e5));
+  $('trackerMeta').textContent = `Last data: ${dayLabel(LATEST, true)} · Default period: ${monthLabel(month)}, ${daysTo(monthEnd)} days remaining · Projected = till date + last day × remaining days`;
+
+  const na = '<span class="exp-na">—</span>', unset = '<span class="exp-na">Not set</span>';
+  const bar = (v, target, cls) => target ? `<div class="prog-bar"><div class="prog-fill" style="width:${Math.min(100, v / target * 100).toFixed(1)}%;background:var(--${cls === 'exp-bad' ? 'bad' : 'good'})"></div></div>` : '';
+  const agents = uniq(RAW.filter(r => r.day.startsWith(month)).map(r => r.agent)).sort(byName);
+
+  const body = agents.map(a => {
+    const t = TARGETS[a] || {}, start = t.start || month + '-01', end = t.end || monthEnd;
+    const rows = RAW.filter(r => r.agent === a && r.day >= start && r.day <= end);
+    const tot = sum(rows), last = sum(rows.filter(r => r.day === LATEST)), left = daysTo(end);
+    const pLeads = tot.leads + last.leads * left, pSpend = tot.spend + last.spend * left;
+    const lc = t.leads ? (pLeads >= t.leads ? 'exp-good' : 'exp-bad') : '';
+    const sc = t.budget ? (pSpend <= t.budget ? 'exp-good' : 'exp-bad') : '';
+    const req = (target, v) => target && left > 0 ? Math.max(0, (target - v) / left) : null;
+    const rl = req(t.leads, tot.leads), rs = req(t.budget, tot.spend);
+    const period = t.start || t.end ? `<br><small style="color:var(--muted);font-weight:400;">${dayLabel(start)} → ${dayLabel(end)} · ${left}d left</small>` : '';
+    return `<tr><td class="trk-entity">${esc(a)}${period}</td>
+      <td class="trk-sep-leads">${F.cnt(tot.leads)}${bar(tot.leads, t.leads, lc)}</td><td>${last.leads ? F.cnt(last.leads) : na}</td><td>${t.leads ? F.cnt(t.leads) : unset}</td><td>${rl == null ? na : nf0.format(Math.ceil(rl)) + '/day'}</td><td class="${lc}">${nf0.format(pLeads)}</td>
+      <td class="trk-sep-spend">${F.cur0(tot.spend)}${bar(tot.spend, t.budget, sc)}</td><td>${last.spend ? F.cur0(last.spend) : na}</td><td>${t.budget ? F.cur0(t.budget) : unset}</td><td>${rs == null ? na : F.cur0(rs) + '/day'}</td><td class="${sc}">${F.cur0(pSpend)}</td>
+      <td class="trk-sep-impr">${F.cur(div(tot.spend, tot.leads))}</td><td>${F.cur(div(last.spend, last.leads))}</td>
+      ${currentIsAdmin ? `<td><button class="btn-primary btn-sm" data-edit="${esc(a)}">Edit</button></td>` : ''}</tr>`;
+  }).join('');
+
+  $('trackerTable').innerHTML = `<table class="trk-table"><thead>
+    <tr><th class="trk-entity" rowspan="2">Agent</th><th colspan="5" class="trk-grp-leads">Total Leads</th><th colspan="5" class="trk-grp-spend">Spend</th><th colspan="2" class="trk-grp-impr">TCPL</th>${currentIsAdmin ? '<th rowspan="2"></th>' : ''}</tr>
+    <tr><th class="trk-sep-leads">Till Date</th><th>Last Day</th><th>Target</th><th>Req/day</th><th>Projected</th>
+        <th class="trk-sep-spend">Till Date</th><th>Last Day</th><th>Budget</th><th>Req ₹/day</th><th>Projected</th>
+        <th class="trk-sep-impr">Till Date</th><th>Last Day</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function fillTargetForm() {
+  const t = TARGETS[$('tAgent').value] || {};
+  $('tLeads').value = t.leads || ''; $('tBudget').value = t.budget || '';
+  $('tStart').value = t.start || ''; $('tEnd').value = t.end || '';
+  $('tMsg').textContent = '';
+}
+function openTargetModal(agent) {
+  const list = uniq(RAW.map(r => r.agent)).sort(byName);
+  $('tAgent').innerHTML = list.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+  $('tAgent').value = agent || uniq(RAW.filter(r => r.day === LATEST).map(r => r.agent)).sort(byName)[0];
+  fillTargetForm();
+  $('targetModal').classList.add('open');
+}
+const closeTargetModal = () => $('targetModal').classList.remove('open');
+async function saveTarget() {
+  const v = { leads: num($('tLeads').value) || null, budget: num($('tBudget').value) || null, start: $('tStart').value || null, end: $('tEnd').value || null };
+  if (v.start && v.end && v.end < v.start) { $('tMsg').textContent = 'End date must be after the start date.'; return; }
+  $('tSave').disabled = true;
+  try {
+    // merge: only this agent's entry changes, so two admins cannot overwrite each other
+    await targetsRef().set({ targets: { [$('tAgent').value]: v } }, { merge: true });
+    TARGETS[$('tAgent').value] = v;
+    closeTargetModal(); renderTracker();
+  } catch (e) { $('tMsg').textContent = 'Not saved: ' + e.message; }
+  finally { $('tSave').disabled = false; }
+}
+$('tAgent').addEventListener('change', fillTargetForm);
+$('tCancel').addEventListener('click', closeTargetModal);
+$('tSave').addEventListener('click', saveTarget);
+$('targetModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeTargetModal(); });
+$('setTargetsBtn').addEventListener('click', () => openTargetModal());
+$('trackerTable').addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) openTargetModal(b.dataset.edit); });
+
+/* ═══════════════ TABS & LOAD ═══════════════ */
+document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + btn.dataset.tab));
+  $('filtersBar').style.display = btn.dataset.tab === 'tracker' ? 'none' : '';
+  if (btn.dataset.tab === 'tracker') openTracker();
+}));
+
+async function loadDashboard() {
+  try {
+    processRows(await fetchSheet());
+    const first = RAW.reduce((m, r) => r.day < m ? r.day : m, LATEST);
+    $('lastUpdated').textContent = 'Latest data: ' + dayLabel(LATEST, true);
+    $('dataRange').textContent = `${dayLabel(first, true)} → ${dayLabel(LATEST, true)} (${RAW.length} rows)`;
+    initFilters();
+    render();
+  } catch (e) {
+    $('loadError').innerHTML = `<div class="err">⚠️ <strong>Could not load data:</strong> ${esc(e.message)}</div>`;
+    $('summaryCards').innerHTML = ''; $('dashTable').innerHTML = '';
+  }
+}
+
+$('loginBtn').addEventListener('click', signInWithGoogle);
+$('deniedSignOutBtn').addEventListener('click', signOutUser);
+$('headerSignOutBtn').addEventListener('click', signOutUser);
+$('accessModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeAccessModal(); });
+
+/* ═══════════════ AUTH GATE ═══════════════ */
+if (fbAuth) {
+  fbAuth.onAuthStateChanged(async user => {
+    if (!user) { showScreen('login'); return; }
+    currentUser    = user;
+    currentIsAdmin = isAdmin(user.email);
+    if (!await checkUserAccess(user)) { showScreen('denied'); return; }
+    showScreen('app');
+    updateUserHeader(user);
+    $('setTargetsBtn').style.display = currentIsAdmin ? '' : 'none';
+    await loadDashboard();
+  });
+}
+</script>
+</body>
+</html>
