@@ -660,7 +660,7 @@ const nf0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const nfc = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const F = {
-  cur0: v => v == null ? '—' : '₹' + nf0.format(v),
+  cur0: v => v == null ? '—' : (v < 0 ? '−₹' : '₹') + nf0.format(Math.abs(v)),
   cur:  v => v == null ? '—' : '₹' + nfc.format(v),
   cnt:  v => v == null ? '—' : nf2.format(v),
   pct:  v => v == null ? '—' : v.toFixed(2) + '%',
@@ -811,7 +811,7 @@ function renderTracker() {
   const month = LATEST.slice(0, 7), [y, m, d] = LATEST.split('-').map(Number);
   const monthEnd = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
   const daysTo = end => Math.max(0, Math.round((Date.UTC(...end.split('-').map((v, i) => i === 1 ? v - 1 : +v)) - Date.UTC(y, m - 1, d)) / 864e5));
-  $('trackerMeta').textContent = `Last data: ${dayLabel(LATEST, true)} · Default period: ${monthLabel(month)}, ${daysTo(monthEnd)} days remaining · Projected = till date + last day × remaining days`;
+  $('trackerMeta').textContent = `Last data: ${dayLabel(LATEST, true)} · Default period: ${monthLabel(month)}, ${daysTo(monthEnd)} days remaining · Projected leads = till date + last day × remaining days · Remaining budget = budget − spend till date`;
 
   const na = '<span class="exp-na">—</span>', unset = '<span class="exp-na">Not set</span>';
   const bar = (v, target, cls) => target ? `<div class="prog-bar"><div class="prog-fill" style="width:${Math.min(100, v / target * 100).toFixed(1)}%;background:var(--${cls === 'exp-bad' ? 'bad' : 'good'})"></div></div>` : '';
@@ -821,15 +821,15 @@ function renderTracker() {
     const t = TARGETS[a] || {}, start = t.start || month + '-01', end = t.end || monthEnd;
     const rows = RAW.filter(r => r.agent === a && r.day >= start && r.day <= end);
     const tot = sum(rows), last = sum(rows.filter(r => r.day === LATEST)), left = daysTo(end);
-    const pLeads = tot.leads + last.leads * left, pSpend = tot.spend + last.spend * left;
+    const pLeads = tot.leads + last.leads * left, remaining = t.budget ? t.budget - tot.spend : null;
     const lc = t.leads ? (pLeads >= t.leads ? 'exp-good' : 'exp-bad') : '';
-    const sc = t.budget ? (pSpend <= t.budget ? 'exp-good' : 'exp-bad') : '';
+    const sc = remaining == null ? '' : remaining >= 0 ? 'exp-good' : 'exp-bad';
     const req = (target, v) => target && left > 0 ? Math.max(0, (target - v) / left) : null;
     const rl = req(t.leads, tot.leads), rs = req(t.budget, tot.spend);
     const period = t.start || t.end ? `<br><small style="color:var(--muted);font-weight:400;">${dayLabel(start)} → ${dayLabel(end)} · ${left}d left</small>` : '';
     return `<tr><td class="trk-entity">${esc(a)}${period}</td>
       <td class="trk-sep-leads">${F.cnt(tot.leads)}${bar(tot.leads, t.leads, lc)}</td><td>${last.leads ? F.cnt(last.leads) : na}</td><td>${t.leads ? F.cnt(t.leads) : unset}</td><td>${rl == null ? na : nf0.format(Math.ceil(rl)) + '/day'}</td><td class="${lc}">${nf0.format(pLeads)}</td>
-      <td class="trk-sep-spend">${F.cur0(tot.spend)}${bar(tot.spend, t.budget, sc)}</td><td>${last.spend ? F.cur0(last.spend) : na}</td><td>${t.budget ? F.cur0(t.budget) : unset}</td><td>${rs == null ? na : F.cur0(rs) + '/day'}</td><td class="${sc}">${F.cur0(pSpend)}</td>
+      <td class="trk-sep-spend">${F.cur0(tot.spend)}${bar(tot.spend, t.budget, sc)}</td><td>${last.spend ? F.cur0(last.spend) : na}</td><td>${t.budget ? F.cur0(t.budget) : unset}</td><td>${rs == null ? na : F.cur0(rs) + '/day'}</td><td class="${sc}">${remaining == null ? na : F.cur0(remaining)}</td>
       <td class="trk-sep-impr">${F.cur(div(tot.spend, tot.leads))}</td><td>${F.cur(div(last.spend, last.leads))}</td>
       ${currentIsAdmin ? `<td><button class="btn-primary btn-sm" data-edit="${esc(a)}">Edit</button></td>` : ''}</tr>`;
   }).join('');
@@ -837,7 +837,7 @@ function renderTracker() {
   $('trackerTable').innerHTML = `<table class="trk-table"><thead>
     <tr><th class="trk-entity" rowspan="2">Agent</th><th colspan="5" class="trk-grp-leads">Total Leads</th><th colspan="5" class="trk-grp-spend">Spend</th><th colspan="2" class="trk-grp-impr">TCPL</th>${currentIsAdmin ? '<th rowspan="2"></th>' : ''}</tr>
     <tr><th class="trk-sep-leads">Till Date</th><th>Last Day</th><th>Target</th><th>Req/day</th><th>Projected</th>
-        <th class="trk-sep-spend">Till Date</th><th>Last Day</th><th>Budget</th><th>Req ₹/day</th><th>Projected</th>
+        <th class="trk-sep-spend">Till Date</th><th>Last Day</th><th>Budget</th><th>Req ₹/day</th><th>Remaining Budget</th>
         <th class="trk-sep-impr">Till Date</th><th>Last Day</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
